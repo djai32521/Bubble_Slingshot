@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>버블 슬링샷 — Google AI Studio(Gemini)로 만든 손 추적 버블 슈터 + AI 샷 어드바이저</title>
+<meta name="description" content="바닷속 산호초에서 새총으로 버블을 쏘아 같은 색 3개를 터뜨리는 버블 슈터 웹 게임. 마우스·터치·키보드, 그리고 웹캠 손 추적(선택)으로 조준하고, Gemini 문어 선장이 다음 샷을 조언하고 테마 스테이지를 만들어 줍니다. 무료, 설치 없음, 한국어/영어.">
+<meta name="keywords" content="버블 슬링샷, 버블 슈터, 버블 게임, 손 추적 게임, 웹캠 게임, MediaPipe, 웹 게임, Google AI Studio, Gemini API, AI 게임, bubble shooter, hand tracking">
+<link rel="canonical" href="https://djai32521.github.io/Bubble_Slingshot/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="버블 슬링샷 — 손 추적 버블 슈터 + AI 샷 어드바이저">
+<meta property="og:description" content="새총으로 버블을 쏘아 터뜨리세요. Gemini 문어 선장이 다음 샷을 조언하고, 테마만 적으면 스테이지를 그려 줍니다.">
+<meta property="og:url" content="https://djai32521.github.io/Bubble_Slingshot/">
+<meta property="og:image" content="https://djai32521.github.io/Bubble_Slingshot/og.png">
+<meta name="theme-color" content="#0b4f7a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🫧</text></svg>">
+<link rel="stylesheet" href="styles.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"버블 슬링샷 (Bubble Slingshot)","url":"https://djai32521.github.io/Bubble_Slingshot/","applicationCategory":"GameApplication","operatingSystem":"Web","inLanguage":["ko","en"],"genre":"Bubble shooter","offers":{"@type":"Offer","price":"0","priceCurrency":"KRW"},"description":"새총 버블 슈터 웹 게임. 손 추적(MediaPipe, 선택) 조준, Google AI Studio의 Gemini API가 샷 조언과 테마 스테이지를 생성합니다."}
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">🫧</span><div><b data-i18n="appName">버블 슬링샷</b><small data-i18n="tagline">Google AI Studio · Gemini 샷 어드바이저 버블 슈터</small></div></div>
+  <div class="tools">
+    <span id="demoBadge" class="badge" hidden>DEMO</span>
+    <button id="handBtn" class="ghost" data-i18n="handOn">✋ 손 추적</button>
+    <button id="soundBtn" class="ghost icon" aria-label="sound">🔊</button>
+    <button id="langBtn" class="ghost" aria-label="language">EN</button>
+    <button id="keyBtn" class="ghost" data-i18n="apiKey">API 키</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <aside class="side left">
+    <div class="card hudCard">
+      <div class="kv"><span data-i18n="stage">스테이지</span><b id="hStage">1</b></div>
+      <div class="kv"><span data-i18n="score">점수</span><b id="hScore">0</b></div>
+      <div class="kv"><span data-i18n="best">최고</span><b id="hBest">0</b></div>
+      <div class="drop"><span data-i18n="ceiling">천장 하강까지</span><div id="hDrop" class="dots"></div></div>
+      <div class="stageName" id="hName"></div>
+    </div>
+    <div class="card genCard">
+      <h3 data-i18n="genTitle">✨ AI 스테이지</h3>
+      <p class="muted" data-i18n="genHelp">테마를 적으면 Gemini가 버블로 그림을 그린 스테이지를 만들어요.</p>
+      <form id="genForm" class="inrow"><input id="genIn" maxlength="40" autocomplete="off" data-i18n-ph="genPh" placeholder="예: 무지개, 수박, 웃는 얼굴"><button id="genBtn" class="primary" data-i18n="gen">만들기</button></form>
+    </div>
+    <div class="card howCard">
+      <ul class="howto">
+        <li data-i18n="how1">🎯 새총을 뒤로 끌었다 놓기 · 화면 클릭/탭</li>
+        <li data-i18n="how2">⌨️ ← → 조준 · Space 발사 · X 교체 · H 조언</li>
+        <li data-i18n="how3">🫧 같은 색 3개 이상 → 펑! 매달린 버블은 낙하 보너스</li>
+        <li data-i18n="how4">⬇️ 6번 연속 못 터뜨리면 천장이 한 칸 내려와요</li>
+      </ul>
+    </div>
+  </aside>
+
+  <section class="playCol">
+    <div class="board" id="board">
+      <canvas id="cv" aria-label="bubble board"></canvas>
+      <video id="cam" playsinline muted hidden></video>
+      <div id="pop" class="pop"></div>
+    </div>
+  </section>
+
+  <aside class="side right">
+    <div class="card octo">
+      <div class="octoHead"><span class="octoFace">🐙</span><div><b data-i18n="octoName">문어 선장 옥토</b><small id="advSrc" class="tag"></small></div></div>
+      <div id="advice" class="advice" data-i18n="adviceIdle">발사 각도가 고민되면 저를 불러요! 화면에 금색 점선으로 추천 샷을 그려 드릴게요.</div>
+      <div id="tip" class="tipLine"></div>
+      <button id="adviceBtn" class="primary wide" data-i18n="askAdvice">🤖 AI 샷 조언 (H)</button>
+      <button id="swapBtn" class="ghost wide" data-i18n="swap">🔄 다음 버블과 교체 (X)</button>
+    </div>
+  </aside>
+</main>
+
+<section id="menuScr" class="overlay">
+  <div class="panel">
+    <div class="kick" data-i18n="kick">AI STUDIO 게임 · 바닷속 버블 슈터</div>
+    <h1 data-i18n="heroTitle">새총을 당기고<br><em>버블을 펑!</em></h1>
+    <p class="muted" data-i18n="heroSub">산호초에 매달린 버블을 같은 색 3개씩 터뜨리세요. 마우스·터치·키보드로 조준하고, 웹캠이 있으면 손가락을 오므려 새총을 당길 수도 있어요. 문어 선장 옥토(Gemini)가 다음 샷을 조언합니다.</p>
+    <div class="row">
+      <button id="playBtn" class="primary big" data-i18n="play">▶ 플레이</button>
+      <button id="playHandBtn" class="ghost big" data-i18n="playHand">✋ 손 추적으로 플레이</button>
+    </div>
+    <p class="muted small" data-i18n="handNote">손 추적은 선택 기능입니다. 카메라 영상은 브라우저 안에서만 처리되고 어디에도 전송되지 않아요.</p>
+  </div>
+</section>
+
+<section id="endScr" class="overlay" hidden>
+  <div class="panel">
+    <div class="kick" id="endKick"></div>
+    <h1 id="endTitle"></h1>
+    <div class="kpis" id="endKpis"></div>
+    <div class="row"><button id="nextBtn" class="primary big"></button><button id="menuBtn" class="ghost big" data-i18n="toMenu">처음으로</button></div>
+  </div>
+</section>
+
+<footer class="foot">
+  <span data-i18n="foot">API 키는 이 브라우저(localStorage)에만 저장되며 Google Gemini API 외 어디에도 전송되지 않습니다.</span>
+  <a href="https://github.com/djai32521/Bubble_Slingshot" target="_blank" rel="noopener">GitHub</a>
+</footer>
+
+<dialog id="keyDlg">
+  <form method="dialog">
+    <h3 data-i18n="keyTitle">Gemini API 키 설정</h3>
+    <p class="muted" data-i18n="keyHelp">Google AI Studio(aistudio.google.com) → Get API key에서 무료로 발급받을 수 있습니다. 키가 없어도 게임은 그대로 플레이할 수 있어요.</p>
+    <label>API Key<input id="keyIn" type="password" placeholder="AIza..." autocomplete="off"></label>
+    <label><span data-i18n="model">모델</span>
+      <select id="modelSel">
+        <option value="gemini-4-neon" data-i18n="mNeon">gemini-4-neon — 기본 · 빠름</option>
+        <option value="gemini-4-carbon" data-i18n="mCarbon">gemini-4-carbon — 최고 성능</option>
+        <option value="gemini-helium" data-i18n="mHelium">gemini-helium — 가벼움</option>
+        <option value="custom" data-i18n="mCustom">직접 입력…</option>
+      </select>
+    </label>
+    <input id="modelCustom" class="custom" placeholder="model id" hidden>
+    <div class="row end"><button value="cancel" class="ghost" data-i18n="cancel">취소</button><button id="keySave" value="ok" class="primary" data-i18n="save">저장</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
